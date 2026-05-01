@@ -18,6 +18,7 @@ use Getopt::Long::Descriptive 0.084;
 
     -u --user          your PAUSE username
     -p --password      the password to your PAUSE account
+    -t --token         the bearer token to your PAUSE account
     -d --directory     a dir in your CPAN space in which to put the file
     --http-proxy       URL of the http proxy to use in uploading
     --ignore-errors    instead of aborting, continue to next file on error
@@ -72,6 +73,7 @@ my ($opt, $usage) = describe_options(
   [],
   [ "user|u=s"      => "your PAUSE username" ],
   [ "password|p=s"  => "the password to your PAUSE account" ],
+  [ "token|t=s"     => "the bearer token to your PAUSE account" ],
   [ "directory|d=s" => "a dir in your CPAN space in which to put the files" ],
   [ "http-proxy=s"  => "URL of the http proxy to use in uploading" ],
   [ "ignore-errors" => "instead of aborting, continue to next file on error" ],
@@ -91,27 +93,32 @@ my $from_file = CPAN::Uploader->read_config_file($opt->config);
 die "Please provide at least one file name.\n" . $usage unless @ARGV;
 
 $arg{user} = $opt->_specified('user') ? $opt->user : $from_file->{user};
+$arg{user} = uc $arg{user} if defined $arg{user};
 
-die "Please provide a value for --user\n" unless defined $arg{user};
+$arg{token} = $opt->_specified('token') ? $opt->token : $from_file->{token};
 
-$arg{user} = uc $arg{user};
+if (! $arg{token}) {
+  $arg{password} = $opt->password if $opt->_specified('password');
 
-$arg{password} = $opt->password if $opt->_specified('password');
-
-if (
-  ! $arg{password}
-  and defined $from_file->{user}
-  and ($arg{user} eq uc $from_file->{user})
-) {
-  $arg{password} = $from_file->{password};
+  if (
+    ! $arg{password}
+    and defined $arg{user}
+    and defined $from_file->{user}
+    and ($arg{user} eq uc $from_file->{user})
+  ) {
+    $arg{password} = $from_file->{password};
+  }
 }
+
+die "Please provide either --token or --user (and --password)\n"
+  unless defined $arg{token} or defined $arg{user};
 
 $arg{debug}  = 1 if $opt->verbose;
 $arg{subdir} = $opt->directory if defined $opt->directory;
 
 $arg{ $_ } = $opt->$_ for grep { defined $opt->$_ } qw(dry_run http_proxy retries retry_delay);
 
-if (! $arg{password}) {
+if (! $arg{token} && ! $arg{password}) {
   require Term::ReadKey;
   local $| = 1;
   print "PAUSE Password: ";

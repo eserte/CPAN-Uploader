@@ -30,8 +30,9 @@ my $UPLOAD_URI = $ENV{CPAN_UPLOADER_UPLOAD_URI}
 
 Valid arguments are:
 
-  user        - (required) your CPAN / PAUSE id
-  password    - (required) your CPAN / PAUSE password
+  user        - your CPAN / PAUSE id
+  password    - your CPAN / PAUSE password
+  token       - your CPAN / PAUSE bearer token
   subdir      - the directory (under your home directory) to upload to
   http_proxy  - uri of the http proxy to use
   upload_uri  - uri of the upload handler; usually the default (PAUSE) is right
@@ -117,7 +118,7 @@ sub _upload {
 
   my $type = 'form-data';
   my %content = (
-    HIDDENNAME                        => $self->{user},
+    (defined $self->{user} ? (HIDDENNAME => $self->{user}) : ()),
     ($self->{subdir} ? (pause99_add_uri_subdirtext        => $self->{subdir}) : ()),
   );
 
@@ -146,7 +147,11 @@ sub _upload {
     Content      => \%content,
   );
 
-  $request->authorization_basic($self->{user}, $self->{password});
+  if ($self->{token}) {
+    $request->header(Authorization => "Bearer $self->{token}");
+  } else {
+    $request->authorization_basic($self->{user}, $self->{password});
+  }
 
   my $DEBUG_METHOD = $ENV{CPAN_UPLOADER_DISPLAY_HTTP_BODY}
                    ? 'as_string'
@@ -204,7 +209,10 @@ Valid arguments are the same as those to C<upload_file>.
 sub new {
   my ($class, $arg) = @_;
 
-  $arg->{$_} or Carp::croak("missing $_ argument") for qw(user password);
+  if (! $arg->{token}) {
+    $arg->{$_} or Carp::croak("missing $_ argument") for qw(user password);
+  }
+
   bless $arg => $class;
 }
 
